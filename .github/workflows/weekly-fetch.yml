@@ -1,0 +1,81 @@
+name: weekly-fetch
+
+on:
+  schedule:
+    - cron: "0 22 * * 0" # 月曜 07:00 JST
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: weekly-fetch
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false # go.sum が無く (標準ライブラリだけ)、キャッシュする依存が無い
+
+      # 語の一覧と取得の判定が壊れていたら、引く前に止める。
+      - name: Test
+        run: go vet ./... && go test ./...
+
+      # 開始時に issue を立て、全部の観測が取れて commit まで済んだら close する。
+      # 失敗した run の issue は open のまま残る (失敗の通知を兼ねる)。
+      - name: Open tracking issue
+        id: issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh issue create \
+            --title "weekly-fetch $(TZ=Asia/Tokyo date +%Y-%m-%d)" \
+            --body "started: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      # 一部の観測が取れなくても、取れた分と runs.jsonl を commit するために、ここでは止めない。
+      - name: Fetch
+        id: fetch
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          go run ./cmd/fetch 2>&1 | tee "$RUNNER_TEMP/fetch.log"
+
+      - name: Commit data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- data runs.jsonl
+          if git diff --cached --quiet; then
+            echo "no new data"
+          else
+            git commit -m "data: fetch $(TZ=Asia/Tokyo date +%Y-%m-%d)"
+            git push
+          fi
+
+      - name: Close tracking issue
+        if: steps.fetch.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # shellcheck disable=SC2016
+          gh issue close "${{ steps.issue.outputs.url }}" \
+            --comment "$(printf 'fetch finished:\n\n```\n%s\n```' "$(cat "$RUNNER_TEMP/fetch.log")")"
+
+      - name: Report failed observations
+        if: steps.fetch.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # shellcheck disable=SC2016
+          gh issue comment "${{ steps.issue.outputs.url }}" \
+            --body "$(printf 'some observations failed (the issue stays open):\n\n```\n%s\n```' "$(tail -n 60 "$RUNNER_TEMP/fetch.log")")"
+          exit 1
