@@ -56,10 +56,20 @@ jobs:
           git add -- data runs.jsonl
           if git diff --cached --quiet; then
             echo "no new data"
-          else
-            git commit -m "data: fetch $(TZ=Asia/Tokyo date +%Y-%m-%d)"
-            git push
+            exit 0
           fi
+          git commit -m "data: fetch $(TZ=Asia/Tokyo date +%Y-%m-%d)"
+          # run の途中で別の commit (コードの変更など) が push されると弾かれるので、取り込んでから push し直す。
+          # data/ と runs.jsonl を書くのはこの workflow だけで、concurrency で同時に走らないので、取り込みは衝突しない。
+          for attempt in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            echo "push rejected (attempt $attempt); rebasing onto origin"
+            git pull --rebase
+          done
+          echo "push failed after 3 attempts" >&2
+          exit 1
 
       - name: Close tracking issue
         if: steps.fetch.outcome == 'success'
@@ -69,6 +79,15 @@ jobs:
           # shellcheck disable=SC2016
           gh issue close "${{ steps.issue.outputs.url }}" \
             --comment "$(printf 'fetch finished:\n\n```\n%s\n```' "$(cat "$RUNNER_TEMP/fetch.log")")"
+
+      # 取得は通ったが、commit・push で落ちたとき。issue は open のまま残る。
+      - name: Report a failed commit
+        if: failure() && steps.fetch.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue comment "${{ steps.issue.outputs.url }}" \
+            --body "fetch finished, but committing or pushing the data failed. See ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
       - name: Report failed observations
         if: steps.fetch.outcome == 'failure'
