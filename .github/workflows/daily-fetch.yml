@@ -2,7 +2,8 @@ name: daily-fetch
 
 on:
   schedule:
-    - cron: "0 22 * * *" # 毎日 07:00 JST
+    # 毎日 03:13 JST (UTC では前日の 18:13)。GitHub の schedule は毎時ちょうどに集まって遅れやすいので、分をずらす。
+    - cron: "13 18 * * *"
   workflow_dispatch: {}
 
 permissions:

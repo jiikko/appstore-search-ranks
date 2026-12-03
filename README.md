@@ -72,7 +72,7 @@ go test -race ./...
 
 - 終了コードは 3 種類。全部取れたら 0、取れなかった観測があれば 1 (取れた分は書く)、実行できなければ 2。
 - 引く間隔は 3 秒。Apple の文書にある「1 分あたり約 20 回」の目安に収めるためで、並列度は 1 から始めた。429・403・5xx と通信の失敗は、間隔を延ばして最大 3 回まで再試行する。
-- [`daily-fetch`](.github/workflows/daily-fetch.yml) が毎日 07:00 JST に走り、`data/` と `runs.jsonl` を commit する。取れなかった観測があれば、tracking issue が open のまま残る。
+- [`daily-fetch`](.github/workflows/daily-fetch.yml) が毎日 03:13 JST に走り、`data/` と `runs.jsonl` を commit する。取れなかった観測があれば、tracking issue が open のまま残る。
 
 ## 読むときの注意
 
