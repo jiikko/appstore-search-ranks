@@ -192,7 +192,7 @@ func TestRunReportsAnUnreadableMonthFileAndWritesTheOthers(t *testing.T) {
 	if string(readFile(t, bad)) != "not: [valid\n" {
 		t.Fatal("the unreadable file was modified")
 	}
-	if got := readTermFile(t, opt, "beta"); got.Results[0].Status != StatusOK {
+	if got := readLastDay(t, opt, "beta"); got.Results[0].Status != StatusOK {
 		t.Fatalf("beta = %+v", got)
 	}
 	if runs := readRuns(t, opt); len(runs) != 1 || len(runs[0].Errors) != 1 {

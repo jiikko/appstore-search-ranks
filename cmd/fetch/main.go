@@ -28,7 +28,7 @@ func run() int {
 		baseURL     = flag.String("base-url", "https://itunes.apple.com/search", "Search API の URL (テスト用)")
 	)
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: fetch [flags]\n\nterms.json の語を引き、data/<slug>/<YYYY>/<MM>/<date>.json と runs.jsonl に書く。\n取れなかった観測があれば、書いたあとに終了コード 1 で終わる (0: 全部取れた、2: 実行できなかった)。\n\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: fetch [flags]\n\nterms.json の語を引き、data/<slug>/<YYYY>/<MM>.yml の末尾にその日の分を足し、runs.jsonl に 1 行足す。\n取れなかった観測があれば、書いたあとに終了コード 1 で終わる (0: 全部取れた、2: 実行できなかった)。\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()

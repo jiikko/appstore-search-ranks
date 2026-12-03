@@ -59,8 +59,7 @@ func twoTerms() []Term {
 	}
 }
 
-// readTermFile は、語の月ファイルの最後の 1 日分を返す。
-func readTermFile(t *testing.T, opt Options, slug string) DayEntry {
+func readLastDay(t *testing.T, opt Options, slug string) DayEntry {
 	t.Helper()
 	entries, err := ReadMonth(filepath.Join(opt.DataDir, slug, "2026", "12.yml"))
 	if err != nil {
@@ -96,7 +95,7 @@ func TestRunWritesLayoutAndRunRecord(t *testing.T) {
 		t.Fatalf("rec = %+v", rec)
 	}
 
-	alpha := readTermFile(t, opt, "alpha")
+	alpha := readLastDay(t, opt, "alpha")
 	if alpha.Date != "2026-12-07" || alpha.Term != "alpha" {
 		t.Fatalf("alpha = %+v", alpha)
 	}
@@ -111,7 +110,7 @@ func TestRunWritesLayoutAndRunRecord(t *testing.T) {
 	if !reflect.DeepEqual(order, []string{"jp", "us"}) {
 		t.Fatalf("country order = %v", order)
 	}
-	beta := readTermFile(t, opt, "beta")
+	beta := readLastDay(t, opt, "beta")
 	if len(beta.Results) != 1 || beta.Term != "beta term" {
 		t.Fatalf("beta = %+v", beta)
 	}
@@ -177,7 +176,7 @@ func TestRunSelfCheck(t *testing.T) {
 		!strings.HasPrefix(rec.Errors[0].Reason, "self-check:") {
 		t.Fatalf("errors = %+v", rec.Errors)
 	}
-	for _, o := range readTermFile(t, opt, "alpha").Results {
+	for _, o := range readLastDay(t, opt, "alpha").Results {
 		if o.Country == "us" && (o.Status != StatusError || len(o.TrackIDs) != 0) {
 			t.Fatalf("a failed self-check must not store the list: %+v", o)
 		}
@@ -197,10 +196,10 @@ func TestRunPartialErrorStillWritesTheRest(t *testing.T) {
 	if !reflect.DeepEqual(rec.Errors, want) {
 		t.Fatalf("errors = %+v", rec.Errors)
 	}
-	if got := readTermFile(t, opt, "alpha").Results; len(got) != 2 || got[0].Status != StatusOK {
+	if got := readLastDay(t, opt, "alpha").Results; len(got) != 2 || got[0].Status != StatusOK {
 		t.Fatalf("alpha = %+v", got)
 	}
-	if got := readTermFile(t, opt, "beta").Results; got[0].Status != StatusError || got[0].Reason != "http 500" {
+	if got := readLastDay(t, opt, "beta").Results; got[0].Status != StatusError || got[0].Reason != "http 500" {
 		t.Fatalf("beta = %+v", got)
 	}
 	if runs := readRuns(t, opt); len(runs) != 1 || len(runs[0].Errors) != 1 {
@@ -218,7 +217,7 @@ func TestRunSameDateReplacesTheEntryAndAppendsRuns(t *testing.T) {
 	if _, err := Run(context.Background(), second); err != nil {
 		t.Fatal(err)
 	}
-	if got := readTermFile(t, first, "alpha").Results[0]; got.Status != StatusError {
+	if got := readLastDay(t, first, "alpha").Results[0]; got.Status != StatusError {
 		t.Fatalf("the second run must replace the day's entry: %+v", got)
 	}
 	if entries, err := ReadMonth(filepath.Join(first.DataDir, "alpha", "2026", "12.yml")); err != nil || len(entries) != 1 {
@@ -264,8 +263,8 @@ func TestRunConcurrencyGivesTheSameFiles(t *testing.T) {
 		}
 	}
 	for _, tm := range terms {
-		a := readTermFile(t, serial, tm.Slug)
-		b := readTermFile(t, parallel, tm.Slug)
+		a := readLastDay(t, serial, tm.Slug)
+		b := readLastDay(t, parallel, tm.Slug)
 		if !reflect.DeepEqual(a, b) {
 			t.Fatalf("%s differs: %+v vs %+v", tm.Slug, a, b)
 		}
