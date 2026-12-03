@@ -1,8 +1,8 @@
-name: weekly-fetch
+name: daily-fetch
 
 on:
   schedule:
-    - cron: "0 22 * * 0" # 月曜 07:00 JST
+    - cron: "0 22 * * *" # 毎日 07:00 JST
   workflow_dispatch: {}
 
 permissions:
@@ -10,7 +10,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: weekly-fetch
+  group: daily-fetch
   cancel-in-progress: false
 
 jobs:
@@ -23,7 +23,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: false # go.sum が無く (標準ライブラリだけ)、キャッシュする依存が無い
 
       # 語の一覧と取得の判定が壊れていたら、引く前に止める。
       - name: Test
@@ -37,7 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           url=$(gh issue create \
-            --title "weekly-fetch $(TZ=Asia/Tokyo date +%Y-%m-%d)" \
+            --title "daily-fetch $(TZ=Asia/Tokyo date +%Y-%m-%d)" \
             --body "started: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}")
           echo "url=$url" >> "$GITHUB_OUTPUT"
 

@@ -26,7 +26,7 @@ type Options struct {
 
 type job struct{ term, country int }
 
-// 一部が error でも、取れた観測は書き、error を返さない。取れなかった観測の有無は、返す RunRecord の Errors で見る。
+// 一部が error でも、取れた観測は書き、error を返さない。取れなかった観測や、書けなかった語は、返す RunRecord の Errors で見る。
 // 取り消されたら、何も書かずに error を返す。
 func Run(ctx context.Context, opt Options) (RunRecord, error) {
 	if _, err := time.Parse("2006-01-02", opt.Date); err != nil {
@@ -84,8 +84,10 @@ func Run(ctx context.Context, opt Options) (RunRecord, error) {
 				rec.Errors = append(rec.Errors, RunError{Slug: t.Slug, Country: o.Country, Entity: o.Entity, Reason: o.Reason})
 			}
 		}
-		if err := writeTermFile(opt.DataDir, t.Slug, TermFile{Date: opt.Date, Term: t.Term, Results: results}); err != nil {
-			return RunRecord{}, err
+		if err := upsertDay(opt.DataDir, t.Slug, DayEntry{Date: opt.Date, Term: t.Term, Results: results}); err != nil {
+			// 1 語のファイルが書けなくても、ほかの語は書く。失敗は run の Errors に残す。
+			logger.Printf("ERROR %-24s store: %v", t.Slug, err)
+			rec.Errors = append(rec.Errors, RunError{Slug: t.Slug, Reason: "store: " + err.Error()})
 		}
 	}
 

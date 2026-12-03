@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // idsFor は、(語, 国) ごとに別の trackId を返す。語の並びと国の並びが入れ替わっても取り違えが見える。
@@ -57,17 +59,14 @@ func twoTerms() []Term {
 	}
 }
 
-func readTermFile(t *testing.T, opt Options, slug string) TermFile {
+// readTermFile は、語の月ファイルの最後の 1 日分を返す。
+func readTermFile(t *testing.T, opt Options, slug string) DayEntry {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(opt.DataDir, slug, "2026", "12", "2026-12-07.json"))
+	entries, err := ReadMonth(filepath.Join(opt.DataDir, slug, "2026", "12.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var f TermFile
-	if err := json.Unmarshal(raw, &f); err != nil {
-		t.Fatal(err)
-	}
-	return f
+	return entries[len(entries)-1]
 }
 
 func readRuns(t *testing.T, opt Options) []RunRecord {
@@ -155,13 +154,13 @@ func TestRunStoresOnlyTrackIDs(t *testing.T) {
 	if checked != 3 { // alpha・beta・runs.jsonl
 		t.Fatalf("checked %d files, want 3", checked)
 	}
-	var top map[string]json.RawMessage
-	raw, _ := os.ReadFile(filepath.Join(opt.DataDir, "alpha", "2026", "12", "2026-12-07.json"))
-	if err := json.Unmarshal(raw, &top); err != nil {
+	var entries []map[string]any
+	raw, _ := os.ReadFile(filepath.Join(opt.DataDir, "alpha", "2026", "12.yml"))
+	if err := yaml.Unmarshal(raw, &entries); err != nil {
 		t.Fatal(err)
 	}
-	if len(top) != 3 {
-		t.Fatalf("top-level keys = %d, want date/term/results only", len(top))
+	if len(entries) != 1 || len(entries[0]) != 3 {
+		t.Fatalf("entries = %v, want one entry with date/term/results only", entries)
 	}
 }
 
@@ -209,7 +208,7 @@ func TestRunPartialErrorStillWritesTheRest(t *testing.T) {
 	}
 }
 
-func TestRunSameDateOverwritesAndAppendsRuns(t *testing.T) {
+func TestRunSameDateReplacesTheEntryAndAppendsRuns(t *testing.T) {
 	first := baseOptions(t, termServer(t), twoTerms())
 	if _, err := Run(context.Background(), first); err != nil {
 		t.Fatal(err)
@@ -220,12 +219,15 @@ func TestRunSameDateOverwritesAndAppendsRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := readTermFile(t, first, "alpha").Results[0]; got.Status != StatusError {
-		t.Fatalf("the second run must overwrite the file: %+v", got)
+		t.Fatalf("the second run must replace the day's entry: %+v", got)
+	}
+	if entries, err := ReadMonth(filepath.Join(first.DataDir, "alpha", "2026", "12.yml")); err != nil || len(entries) != 1 {
+		t.Fatalf("the same date must stay a single entry: %v %v", entries, err)
 	}
 	if runs := readRuns(t, first); len(runs) != 2 {
 		t.Fatalf("runs = %d, want 2", len(runs))
 	}
-	leftovers, _ := filepath.Glob(filepath.Join(first.DataDir, "*", "*", "*", ".tmp-*"))
+	leftovers, _ := filepath.Glob(filepath.Join(first.DataDir, "*", "*", ".tmp-*"))
 	if len(leftovers) != 0 {
 		t.Fatalf("temporary files left: %v", leftovers)
 	}

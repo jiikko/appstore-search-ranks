@@ -1,10 +1,18 @@
 package ranks
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -13,36 +21,136 @@ const (
 )
 
 type Observation struct {
-	Country     string  `json:"country"`
-	Entity      string  `json:"entity"`
-	Status      string  `json:"status"`
-	Reason      string  `json:"reason,omitempty"`
-	ResultCount int     `json:"resultCount,omitempty"`
-	TrackIDs    []int64 `json:"trackIds,omitempty"`
+	Country     string  `yaml:"country"`
+	Entity      string  `yaml:"entity"`
+	Status      string  `yaml:"status"`
+	Reason      string  `yaml:"reason,omitempty"`
+	ResultCount int     `yaml:"resultCount,omitempty"`
+	TrackIDs    []int64 `yaml:"trackIds,flow,omitempty"`
 }
 
-type TermFile struct {
-	Date    string        `json:"date"`
-	Term    string        `json:"term"`
-	Results []Observation `json:"results"`
+type DayEntry struct {
+	Date    string        `yaml:"date"`
+	Term    string        `yaml:"term"`
+	Results []Observation `yaml:"results"`
 }
 
-// 日付 (YYYY-MM-DD) は呼び出し側が検証してから渡す。
-func termFilePath(dataDir, slug, date string) string {
-	return filepath.Join(dataDir, slug, date[:4], date[5:7], date+".json")
+// 1 語 × 1 か月のファイル。日付 (YYYY-MM-DD) は呼び出し側が検証してから渡す。
+func monthFilePath(dataDir, slug, date string) string {
+	return filepath.Join(dataDir, slug, date[:4], date[5:7]+".yml")
 }
 
-// 同じ日付で書き直すと上書きする。途中で落ちても、書きかけのファイルが残らない。
-func writeTermFile(dataDir, slug string, f TermFile) error {
-	path := termFilePath(dataDir, slug, f.Date)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+// ReadMonth は月のファイルを厳密に読む。未知のキー・月の違う日付・昇順でない日付は error。
+func ReadMonth(path string) ([]DayEntry, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
 	}
-	body, err := json.MarshalIndent(f, "", "  ")
+	return parseMonth(path, raw)
+}
+
+func parseMonth(path string, raw []byte) ([]DayEntry, error) {
+	var entries []DayEntry
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&entries); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("%s: empty file", path)
+		}
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("%s: no entries", path)
+	}
+	year := filepath.Base(filepath.Dir(path))
+	month := strings.TrimSuffix(filepath.Base(path), ".yml")
+	prev := ""
+	for i, e := range entries {
+		if _, err := time.Parse("2006-01-02", e.Date); err != nil {
+			return nil, fmt.Errorf("%s: entry %d: date %q: %w", path, i, e.Date, err)
+		}
+		if e.Date[:4] != year || e.Date[5:7] != month {
+			return nil, fmt.Errorf("%s: entry %d: date %s is not in %s-%s", path, i, e.Date, year, month)
+		}
+		if e.Date <= prev {
+			return nil, fmt.Errorf("%s: entry %d: date %s does not come after %s", path, i, e.Date, prev)
+		}
+		prev = e.Date
+	}
+	return entries, nil
+}
+
+func marshalBlock(e DayEntry) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode([]DayEntry{e}); err != nil {
+		return nil, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// 各ブロックは列 0 の "- date: " で始まり、中身は必ずインデントされる (改行を含む語は引用か block scalar になる)。
+func lastBlockStart(raw []byte) (int, error) {
+	if i := bytes.LastIndex(raw, []byte("\n- date: ")); i >= 0 {
+		return i + 1, nil
+	}
+	if bytes.HasPrefix(raw, []byte("- date: ")) {
+		return 0, nil
+	}
+	return 0, fmt.Errorf("no block starts with \"- date: \"")
+}
+
+// upsertDay は月のファイルの末尾に 1 日分のブロックを足す。既存のバイト列は書き換えない。
+// 同じ日付が最後にあれば、そのブロックだけを置き換える。それより古い日付・読めない既存のファイルは、書かずに error。
+// 書いたあとの内容を読み直して、足したブロックが元の値と等しいことを確かめてから rename する。
+func upsertDay(dataDir, slug string, e DayEntry) error {
+	path := monthFilePath(dataDir, slug, e.Date)
+	block, err := marshalBlock(e)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, append(body, '\n'))
+	var next []byte
+	old, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		next = block
+	case err != nil:
+		return err
+	default:
+		entries, err := parseMonth(path, old)
+		if err != nil {
+			return fmt.Errorf("refusing to overwrite an unreadable file: %w", err)
+		}
+		last := entries[len(entries)-1].Date
+		switch {
+		case e.Date < last:
+			return fmt.Errorf("%s: date %s is older than the last entry %s", path, e.Date, last)
+		case e.Date == last:
+			start, err := lastBlockStart(old)
+			if err != nil {
+				return fmt.Errorf("%s: %w", path, err)
+			}
+			next = append(append([]byte{}, old[:start]...), block...)
+		default:
+			next = append(append([]byte{}, old...), block...)
+		}
+	}
+
+	written, err := parseMonth(path, next)
+	if err != nil {
+		return fmt.Errorf("the new content does not read back: %w", err)
+	}
+	if got := written[len(written)-1]; !reflect.DeepEqual(got, e) {
+		return fmt.Errorf("%s: the new block reads back as %+v, want %+v", path, got, e)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return writeFileAtomic(path, next)
 }
 
 func writeFileAtomic(path string, body []byte) error {
@@ -69,8 +177,8 @@ func writeFileAtomic(path string, body []byte) error {
 
 type RunError struct {
 	Slug    string `json:"slug"`
-	Country string `json:"country"`
-	Entity  string `json:"entity"`
+	Country string `json:"country,omitempty"`
+	Entity  string `json:"entity,omitempty"`
 	Reason  string `json:"reason"`
 }
 

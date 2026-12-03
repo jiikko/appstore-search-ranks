@@ -16,6 +16,5 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: false # go.sum が無く (標準ライブラリだけ)、キャッシュする依存が無い
       - run: go vet ./...
       - run: go test -race ./...
