@@ -54,20 +54,20 @@ func TestValidateTerms(t *testing.T) {
 }
 
 func TestLoadTermsRejectsUnknownKeys(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "terms.json")
+	path := filepath.Join(t.TempDir(), "terms.yml")
 	// "countrys" の綴りの誤り。無視すると countries が空として落ちるので、別の理由で通らないよう countries も書く。
-	raw := `{"terms":[{"term":"a","slug":"a","countries":["us"],"countrys":["jp"],"entity":"macSoftware"}]}`
+	raw := "- term: a\n  slug: a\n  countries: [us]\n  countrys: [jp]\n  entity: macSoftware\n"
 	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadTerms(path); err == nil || !strings.Contains(err.Error(), "unknown field") {
+	if _, err := LoadTerms(path); err == nil || !strings.Contains(err.Error(), "field countrys not found") {
 		t.Fatalf("err = %v, want an unknown field error", err)
 	}
 }
 
-// repo の terms.json そのものを検査する。語を足したときに、CI がここで落とす。
+// repo の terms.yml そのものを検査する。語を足したときに、CI がここで落とす。
 func TestRepoTermsAreValidAndSelfChecked(t *testing.T) {
-	terms, err := LoadTerms("../../terms.json")
+	terms, err := LoadTerms("../../terms.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,6 +78,6 @@ func TestRepoTermsAreValidAndSelfChecked(t *testing.T) {
 		}
 	}
 	if selfChecked == 0 {
-		t.Fatal("terms.json needs at least one term with expect (the self-check)")
+		t.Fatal("terms.yml needs at least one term with expect (the self-check)")
 	}
 }

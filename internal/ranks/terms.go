@@ -2,27 +2,26 @@ package ranks
 
 import (
 	"bytes"
-	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
+
+	"gopkg.in/yaml.v3"
 )
 
 type Expect struct {
-	TrackID int64 `json:"trackId"`
+	TrackID int64 `yaml:"trackId"`
 }
 
 type Term struct {
-	Term      string   `json:"term"`
-	Slug      string   `json:"slug"`
-	Countries []string `json:"countries"`
-	Entity    string   `json:"entity"`
-	Note      string   `json:"note,omitempty"`
-	Expect    *Expect  `json:"expect,omitempty"`
-}
-
-type termsFile struct {
-	Terms []Term `json:"terms"`
+	Term      string   `yaml:"term"`
+	Slug      string   `yaml:"slug"`
+	Countries []string `yaml:"countries"`
+	Entity    string   `yaml:"entity"`
+	Note      string   `yaml:"note,omitempty"`
+	Expect    *Expect  `yaml:"expect,omitempty"`
 }
 
 var (
@@ -37,16 +36,16 @@ func LoadTerms(path string) ([]Term, error) {
 	if err != nil {
 		return nil, err
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	var f termsFile
-	if err := dec.Decode(&f); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	var terms []Term
+	if err := dec.Decode(&terms); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if err := ValidateTerms(f.Terms); err != nil {
+	if err := ValidateTerms(terms); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return f.Terms, nil
+	return terms, nil
 }
 
 // 語が 0 件の一覧は失敗にする (何も取らずに成功した run を作らない)。

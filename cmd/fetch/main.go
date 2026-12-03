@@ -1,4 +1,4 @@
-// fetch は terms.json の語を iTunes Search API で引き、順位つきの trackId を data/ に書く。
+// fetch は terms.yml の語を iTunes Search API で引き、順位つきの trackId を data/ に書く。
 // 使い方は README.md。取れなかった観測が 1 件でもあれば、書いたあとに終了コード 1 で終わる。
 package main
 
@@ -19,7 +19,7 @@ func main() {
 
 func run() int {
 	var (
-		termsPath   = flag.String("terms", "terms.json", "語の一覧")
+		termsPath   = flag.String("terms", "terms.yml", "語の一覧")
 		dataDir     = flag.String("data", "data", "観測を書くディレクトリ")
 		runsPath    = flag.String("runs", "runs.jsonl", "run の記録を追記するファイル")
 		date        = flag.String("date", "", "観測の日付 YYYY-MM-DD (指定しなければ今日の JST)")
@@ -28,7 +28,7 @@ func run() int {
 		baseURL     = flag.String("base-url", "https://itunes.apple.com/search", "Search API の URL (テスト用)")
 	)
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: fetch [flags]\n\nterms.json の語を引き、data/<slug>/<YYYY>/<MM>.yml の末尾にその日の分を足し、runs.jsonl に 1 行足す。\n取れなかった観測があれば、書いたあとに終了コード 1 で終わる (0: 全部取れた、2: 実行できなかった)。\n\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: fetch [flags]\n\nterms.yml の語を引き、data/<slug>/<YYYY>/<MM>.yml の末尾にその日の分を足し、runs.jsonl に 1 行足す。\n取れなかった観測があれば、書いたあとに終了コード 1 で終わる (0: 全部取れた、2: 実行できなかった)。\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()

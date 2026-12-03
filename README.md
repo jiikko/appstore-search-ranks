@@ -14,7 +14,7 @@ Records, once a day, the order of apps that the iTunes Search API returns for ch
 ## 配置
 
 ```
-terms.json                                  語の一覧
+terms.yml                                   語の一覧
 runs.jsonl                                  run ごとの記録 (1 run 1 行。件数・所要・HTTP ステータス・失敗の一覧)
 data/<slug>/<YYYY>/<MM>.yml                 1 語 × 1 か月。毎日、末尾に 1 日分を足す
 ```
@@ -49,7 +49,7 @@ https://raw.githubusercontent.com/jiikko/appstore-search-ranks/master/data/<slug
 
 ## 語を足す
 
-`terms.json` に 1 件足します。
+`terms.yml` に 1 件足します。`term` と `note` は引用符で囲みます (数値・真偽値・日付に見える語でも、文字列のまま読むため)。
 
 | 項目 | 意味 |
 |---|---|
@@ -65,7 +65,7 @@ https://raw.githubusercontent.com/jiikko/appstore-search-ranks/master/data/<slug
 ## 動かす
 
 ```sh
-go run ./cmd/fetch            # terms.json を引いて data/ と runs.jsonl に書く
+go run ./cmd/fetch            # terms.yml を引いて data/ と runs.jsonl に書く
 go run ./cmd/fetch -help      # 間隔・並列度・日付などのオプション
 go test -race ./...
 ```
