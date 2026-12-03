@@ -22,12 +22,15 @@ type Options struct {
 	Concurrency int
 	Log         io.Writer
 	Now         func() time.Time
+	// Force は、その日の分が既に揃っている語も取り直す。
+	Force bool
 }
 
 type job struct{ term, country int }
 
 // 一部が error でも、取れた観測は書き、error を返さない。取れなかった観測や、書けなかった語は、返す RunRecord の Errors で見る。
 // 取り消されたら、何も書かずに error を返す。
+// その日の分が既に揃っている語は引かない (Force で取り直す)。全部の語が揃っていれば、何も引かず、runs.jsonl にも書かない。
 func Run(ctx context.Context, opt Options) (RunRecord, error) {
 	if _, err := time.Parse("2006-01-02", opt.Date); err != nil {
 		return RunRecord{}, fmt.Errorf("date %q: %w", opt.Date, err)
@@ -41,13 +44,23 @@ func Run(ctx context.Context, opt Options) (RunRecord, error) {
 	logger := log.New(opt.Log, "", 0)
 	started := opt.Now()
 
+	skip := make([]bool, len(opt.Terms))
 	obs := make([][]Observation, len(opt.Terms))
 	var jobs []job
 	for ti, t := range opt.Terms {
+		if !opt.Force && dayIsComplete(opt.DataDir, t, opt.Date) {
+			skip[ti] = true
+			logger.Printf("skip  %-24s %s is already complete", t.Slug, opt.Date)
+			continue
+		}
 		obs[ti] = make([]Observation, len(t.Countries))
 		for ci := range t.Countries {
 			jobs = append(jobs, job{ti, ci})
 		}
+	}
+	if len(jobs) == 0 {
+		logger.Printf("nothing to fetch: all %d terms already have %s (use -force to fetch again)", len(opt.Terms), opt.Date)
+		return RunRecord{Date: opt.Date, Skipped: len(opt.Terms), Errors: []RunError{}}, nil
 	}
 
 	queue := make(chan job)
@@ -76,6 +89,10 @@ func Run(ctx context.Context, opt Options) (RunRecord, error) {
 
 	rec := RunRecord{Date: opt.Date, Errors: []RunError{}}
 	for ti, t := range opt.Terms {
+		if skip[ti] {
+			rec.Skipped++
+			continue
+		}
 		results := obs[ti]
 		sort.Slice(results, func(a, b int) bool { return results[a].Country < results[b].Country })
 		for _, o := range results {
@@ -97,8 +114,8 @@ func Run(ctx context.Context, opt Options) (RunRecord, error) {
 	if err := appendRun(opt.RunsPath, rec); err != nil {
 		return RunRecord{}, err
 	}
-	logger.Printf("done: observations=%d errors=%d attempts=%d http=%v elapsed=%.1fs",
-		rec.Observations, len(rec.Errors), rec.Attempts, rec.HTTP, rec.ElapsedSec)
+	logger.Printf("done: observations=%d skipped=%d errors=%d attempts=%d http=%v elapsed=%.1fs",
+		rec.Observations, rec.Skipped, len(rec.Errors), rec.Attempts, rec.HTTP, rec.ElapsedSec)
 	return rec, nil
 }
 

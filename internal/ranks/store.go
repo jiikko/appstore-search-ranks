@@ -80,6 +80,37 @@ func parseMonth(path string, raw []byte) ([]DayEntry, error) {
 	return entries, nil
 }
 
+// dayIsComplete は、語の月ファイルにその日の分があり、terms.yml の国が全部 ok で揃っていれば true。
+// ファイルが無い・読めない・その日の分が無い・国が足りない・error がある・語が違うときは false (取り直す)。
+// 読めないファイルは、取り直した後の upsertDay が書かずに失敗として残す。
+func dayIsComplete(dataDir string, t Term, date string) bool {
+	entries, err := ReadMonth(monthFilePath(dataDir, t.Slug, date))
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.Date != date {
+			continue
+		}
+		if e.Term != t.Term {
+			return false
+		}
+		ok := map[string]bool{}
+		for _, o := range e.Results {
+			if o.Status == StatusOK && o.Entity == t.Entity {
+				ok[o.Country] = true
+			}
+		}
+		for _, c := range t.Countries {
+			if !ok[c] {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 func marshalBlock(e DayEntry) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -187,6 +218,7 @@ type RunRecord struct {
 	StartedAt    string         `json:"startedAt"`
 	ElapsedSec   float64        `json:"elapsedSec"`
 	Observations int            `json:"observations"`
+	Skipped      int            `json:"skipped"`
 	Attempts     int            `json:"attempts"`
 	HTTP         map[string]int `json:"http"`
 	Errors       []RunError     `json:"errors"`

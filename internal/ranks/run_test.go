@@ -214,6 +214,7 @@ func TestRunSameDateReplacesTheEntryAndAppendsRuns(t *testing.T) {
 	}
 	second := first
 	second.Client = termServer(t, "alpha")
+	second.Force = true // 揃っている語もとばさずに取り直し、置き換えを見る
 	if _, err := Run(context.Background(), second); err != nil {
 		t.Fatal(err)
 	}

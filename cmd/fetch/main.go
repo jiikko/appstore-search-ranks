@@ -26,9 +26,10 @@ func run() int {
 		interval    = flag.Duration("interval", 3*time.Second, "request の開始の間に空ける最小の間隔")
 		concurrency = flag.Int("concurrency", 1, "同時に引く数")
 		baseURL     = flag.String("base-url", "https://itunes.apple.com/search", "Search API の URL (テスト用)")
+		force       = flag.Bool("force", false, "その日の分が既に揃っている語も取り直す")
 	)
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: fetch [flags]\n\nterms.yml の語を引き、data/<slug>/<YYYY>/<MM>.yml の末尾にその日の分を足し、runs.jsonl に 1 行足す。\n取れなかった観測があれば、書いたあとに終了コード 1 で終わる (0: 全部取れた、2: 実行できなかった)。\n\n")
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: fetch [flags]\n\nterms.yml の語を引き、data/<slug>/<YYYY>/<MM>.yml の末尾にその日の分を足し、runs.jsonl に 1 行足す。\nその日の分が既に揃っている語は引かない (-force で取り直す)。全部揃っていれば何もしない。\n取れなかった観測があれば、書いたあとに終了コード 1 で終わる (0: 全部取れた、2: 実行できなかった)。\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -56,6 +57,7 @@ func run() int {
 		Concurrency: *concurrency,
 		Log:         os.Stdout,
 		Now:         time.Now,
+		Force:       *force,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fetch:", err)
