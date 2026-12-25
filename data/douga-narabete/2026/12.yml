@@ -1,0 +1,8 @@
+- date: "2026-12-26"
+  term: 動画 並べて
+  results:
+    - country: jp
+      entity: macSoftware
+      status: ok
+      resultCount: 8
+      trackIds: [6758291951, 6473057969, 6761234523, 6758890486, 6812715306, 6757121331, 6757876417, 6818749947]
