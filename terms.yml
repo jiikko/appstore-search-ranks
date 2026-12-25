@@ -26,6 +26,41 @@
   countries: [us]
   entity: macSoftware
 
+- term: "multi video player"
+  slug: multi-video-player
+  countries: [jp, us]
+  entity: macSoftware
+
+- term: "split screen video"
+  slug: split-screen-video
+  countries: [us]
+  entity: macSoftware
+
+- term: "side by side video"
+  slug: side-by-side-video
+  countries: [us]
+  entity: macSoftware
+
+- term: "play multiple videos"
+  slug: play-multiple-videos
+  countries: [us]
+  entity: macSoftware
+
+- term: "compare videos"
+  slug: compare-videos
+  countries: [us]
+  entity: macSoftware
+
+- term: "multiview"
+  slug: multiview
+  countries: [us]
+  entity: macSoftware
+
+- term: "video grid"
+  slug: video-grid
+  countries: [jp, us]
+  entity: macSoftware
+
 - term: "cloud storage"
   slug: cloud-storage
   countries: [jp, us]
@@ -78,6 +113,26 @@
 
 - term: "動画 比較"
   slug: douga-hikaku
+  countries: [jp]
+  entity: macSoftware
+
+- term: "動画 同時再生"
+  slug: douga-doujisaisei
+  countries: [jp]
+  entity: macSoftware
+
+- term: "動画 並べて"
+  slug: douga-narabete
+  countries: [jp]
+  entity: macSoftware
+
+- term: "複数動画"
+  slug: fukusuu-douga
+  countries: [jp]
+  entity: macSoftware
+
+- term: "画面分割 動画"
+  slug: gamenbunkatsu-douga
   countries: [jp]
   entity: macSoftware
 
